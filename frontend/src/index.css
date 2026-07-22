@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@theme {
+  /* Color system -- campus corkboard / paper-flyer palette */
+  --color-paper: #EDE6D6;
+  --color-paper-dark: #E1D8C4;
+  --color-cork: #B99B6B;
+  --color-ink: #22283B;
+  --color-ink-soft: #4A5170;
+  --color-mustard: #E8A93E;
+  --color-mustard-dark: #C98C24;
+  --color-coral: #D6564A;
+  --color-sage: #6B8F71;
+  --color-sage-dark: #52704F;
+
+  --font-display: "Oswald", "Arial Narrow", sans-serif;
+  --font-body: "Work Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+}
+
+body {
+  background-color: var(--color-paper);
+  font-family: var(--font-body);
+  color: var(--color-ink);
+}
+
+.corkboard-bg {
+  background-color: var(--color-paper);
+  background-image: radial-gradient(circle at 1px 1px, rgba(185,155,107,0.18) 1px, transparent 0);
+  background-size: 18px 18px;
+}
+
+.flyer-card {
+  background-color: #FAF6EC;
+  border: 1px solid rgba(34,40,59,0.08);
+  box-shadow: 0 3px 0 rgba(34,40,59,0.06), 0 10px 20px -8px rgba(34,40,59,0.18);
+  position: relative;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.flyer-card:hover {
+  transform: translateY(-3px) rotate(0deg) !important;
+  box-shadow: 0 6px 0 rgba(34,40,59,0.08), 0 16px 28px -10px rgba(34,40,59,0.25);
+}
+
+.pin-dot {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #F0C879, var(--color-mustard-dark) 75%);
+  box-shadow: 0 2px 3px rgba(0,0,0,0.35);
+  z-index: 10;
+}
+
+.stamp {
+  border: 2px solid var(--color-sage);
+  color: var(--color-sage-dark);
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+ 
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flyer-card, .flyer-card:hover {
+    transition: none;
+    transform: none !important;
+  }
+}
