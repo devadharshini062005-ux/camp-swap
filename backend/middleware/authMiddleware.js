@@ -1,7 +1,6 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 
-// Protects a route: requires a valid "Bearer <token>" Authorization header.
 export async function protect(req, res, next) {
   try {
     const authHeader = req.headers.authorization;
@@ -16,6 +15,9 @@ export async function protect(req, res, next) {
     if (!user) {
       return res.status(401).json({ message: "Not authorized, user no longer exists" });
     }
+    if (user.isBanned) {
+      return res.status(403).json({ message: "Your account has been suspended." });
+    }
 
     req.user = user;
     next();
@@ -24,7 +26,6 @@ export async function protect(req, res, next) {
   }
 }
 
-// Restricts a route to admins only. Use after `protect`.
 export function adminOnly(req, res, next) {
   if (req.user?.role !== "admin") {
     return res.status(403).json({ message: "Admin access required" });
