@@ -17,6 +17,7 @@ const userSchema = new mongoose.Schema(
     phone: { type: String },
 
     role: { type: String, enum: ["student", "admin"], default: "student" },
+    isBanned: { type: Boolean, default: false },
 
     // Email verification via OTP (local signups only -- Google accounts are
     // already verified by Google, so they skip this).
