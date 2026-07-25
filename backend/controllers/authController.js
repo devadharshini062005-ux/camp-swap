@@ -91,6 +91,9 @@ export async function loginUser(req, res) {
   if (!user || !(await user.comparePassword(password))) {
     return res.status(401).json({ message: "Invalid email or password" });
   }
+  if (user.isBanned) {
+    return res.status(403).json({ message: "Your account has been suspended." });
+  }
   if (!user.isVerified) {
     return res.status(403).json({ message: "Please verify your email first.", needsVerification: true, email: user.email });
   }
