@@ -5,6 +5,15 @@ import { registerRequest } from "../api/auth";
 import { signUpWithEmail } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 
+// Wraps any promise so it can never hang the UI forever.
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`${label} timed out. Please check your connection and try again.`)), ms)
+    ),
+  ]);
+}
 
 export default function Register() {
   const { loginWithGoogle } = useAuth();
@@ -19,36 +28,48 @@ export default function Register() {
   }
 
   async function handleSubmit(e) {
-  e.preventDefault();
-  setError("");
-  setSubmitting(true);
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
 
-  try {
-    // 1. Create account in Firebase
-    await signUpWithEmail(form.email, form.password);
+    let firebaseUser = null;
 
-    // 2. Continue existing backend registration
-    await registerRequest(form);
+    try {
+      // 1. Create account in Firebase
+      const cred = await withTimeout(signUpWithEmail(form.email, form.password), 15000, "Account creation");
+      firebaseUser = cred?.user ?? null;
 
-    navigate("/verify-otp", {
-      state: { email: form.email },
-    });
+      // 2. Continue existing backend registration
+      await withTimeout(registerRequest(form), 15000, "Backend registration");
 
-  } catch (err) {
-    setError(err.message);
-  } finally {
-    setSubmitting(false);
+      navigate("/verify-otp", {
+        state: { email: form.email },
+      });
+    } catch (err) {
+      // If the Firebase account was created but the backend call failed,
+      // roll it back so retrying doesn't hit "email already in use".
+      if (firebaseUser) {
+        try {
+          await firebaseUser.delete();
+        } catch (cleanupErr) {
+          console.error("Failed to roll back Firebase user after backend error:", cleanupErr);
+        }
+      }
+      setError(err?.message || "Something went wrong. Please try again.");
+    } finally {
+      // Guaranteed to run even if a request hangs past the timeout above.
+      setSubmitting(false);
+    }
   }
-}
 
   async function handleGoogle() {
     setError("");
     setGoogleLoading(true);
     try {
-      await loginWithGoogle({ college: form.college, shift: form.shift });
+      await withTimeout(loginWithGoogle({ college: form.college, shift: form.shift }), 15000, "Google sign-in");
       navigate("/browse");
     } catch (err) {
-      setError(err.message);
+      setError(err?.message || "Something went wrong. Please try again.");
     } finally {
       setGoogleLoading(false);
     }
