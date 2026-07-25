@@ -1,7 +1,18 @@
 import { useEffect, useState } from "react";
-import { Users, Package, ShoppingBag, Flag, Trash2, ShieldCheck } from "lucide-react";
-import { getListingsRequest } from "../api/listings";
-import { getAdminStatsRequest, adminRemoveListingRequest, getAllUsersRequest, getAllOrdersRequest } from "../api/admin";
+import { Users, Package, ShoppingBag, Flag, Trash2, ShieldCheck, Pencil, Ban, ShieldOff, X } from "lucide-react";
+import { getListingsRequest, updateListingRequest } from "../api/listings";
+import {
+  getAdminStatsRequest,
+  adminRemoveListingRequest,
+  getAllUsersRequest,
+  getAllOrdersRequest,
+  toggleBanUserRequest,
+  updateUserRoleRequest,
+  updateOrderStatusRequest,
+} from "../api/admin";
+import { categories, colleges, shifts } from "../data/listings";
+
+const ORDER_STATUSES = ["placed", "confirmed", "delivered", "cancelled"];
 
 export default function AdminDashboard() {
   const [tab, setTab] = useState("listings");
@@ -11,6 +22,7 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [editingListing, setEditingListing] = useState(null);
 
   useEffect(() => {
     getAdminStatsRequest().then(setStats).catch((err) => setError(err.message));
@@ -26,7 +38,6 @@ export default function AdminDashboard() {
   }
 
   function loadUsers() {
-    if (users.length > 0) return; 
     setLoading(true);
     getAllUsersRequest()
       .then(setUsers)
@@ -35,7 +46,6 @@ export default function AdminDashboard() {
   }
 
   function loadOrders() {
-    if (orders.length > 0) return;
     setLoading(true);
     getAllOrdersRequest()
       .then(setOrders)
@@ -56,7 +66,45 @@ export default function AdminDashboard() {
     try {
       await adminRemoveListingRequest(id);
       setListings((prev) => prev.filter((l) => l._id !== id));
-      setStats((prev) => prev && { ...prev, activeListings: prev.activeListings - 1 });
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function handleSaveListing(updated) {
+    try {
+      const saved = await updateListingRequest(updated._id, updated);
+      setListings((prev) => prev.map((l) => (l._id === saved._id ? saved : l)));
+      setEditingListing(null);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function handleToggleBan(userId) {
+    try {
+      const { isBanned } = await toggleBanUserRequest(userId);
+      setUsers((prev) => prev.map((u) => (u._id === userId ? { ...u, isBanned } : u)));
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function handleToggleRole(u) {
+    const nextRole = u.role === "admin" ? "student" : "admin";
+    if (!confirm(`Make ${u.name} ${nextRole === "admin" ? "an admin" : "a regular student"}?`)) return;
+    try {
+      const { role } = await updateUserRoleRequest(u._id, nextRole);
+      setUsers((prev) => prev.map((x) => (x._id === u._id ? { ...x, role } : x)));
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function handleStatusChange(orderId, status) {
+    try {
+      const updated = await updateOrderStatusRequest(orderId, status);
+      setOrders((prev) => prev.map((o) => (o._id === orderId ? updated : o)));
     } catch (err) {
       alert(err.message);
     }
@@ -95,18 +143,26 @@ export default function AdminDashboard() {
         {loading ? (
           <p className="text-sm text-[var(--color-ink-soft)]">Loading...</p>
         ) : tab === "listings" ? (
-          <ListingsTab listings={listings} onRemove={handleRemoveListing} />
+          <ListingsTab listings={listings} onRemove={handleRemoveListing} onEdit={setEditingListing} />
         ) : tab === "users" ? (
-          <UsersTab users={users} />
+          <UsersTab users={users} onToggleBan={handleToggleBan} onToggleRole={handleToggleRole} />
         ) : (
-          <OrdersTab orders={orders} />
+          <OrdersTab orders={orders} onStatusChange={handleStatusChange} />
         )}
       </div>
+
+      {editingListing && (
+        <EditListingModal
+          listing={editingListing}
+          onClose={() => setEditingListing(null)}
+          onSave={handleSaveListing}
+        />
+      )}
     </div>
   );
 }
 
-function ListingsTab({ listings, onRemove }) {
+function ListingsTab({ listings, onRemove, onEdit }) {
   if (listings.length === 0) return <p className="text-sm text-[var(--color-ink-soft)]">No listings.</p>;
   return (
     <div className="space-y-3">
@@ -124,6 +180,9 @@ function ListingsTab({ listings, onRemove }) {
             </p>
           </div>
           <p className="font-mono text-sm text-[var(--color-coral)]">₹{item.price}</p>
+          <button onClick={() => onEdit(item)} className="p-2 hover:bg-[var(--color-mustard)]/20 text-[var(--color-mustard-dark)] rounded-md" title="Edit listing">
+            <Pencil size={16} />
+          </button>
           <button onClick={() => onRemove(item._id)} className="p-2 hover:bg-[var(--color-coral)]/10 text-[var(--color-coral)] rounded-md" title="Remove listing">
             <Trash2 size={16} />
           </button>
@@ -133,7 +192,7 @@ function ListingsTab({ listings, onRemove }) {
   );
 }
 
-function UsersTab({ users }) {
+function UsersTab({ users, onToggleBan, onToggleRole }) {
   if (users.length === 0) return <p className="text-sm text-[var(--color-ink-soft)]">No users found.</p>;
   return (
     <div className="space-y-3">
@@ -144,21 +203,36 @@ function UsersTab({ users }) {
           </div>
           <div className="flex-1">
             <p className="font-display text-sm text-[var(--color-ink)]">
-              {u.name} {u.role === "admin" && <span className="text-[10px] text-[var(--color-coral)] uppercase ml-1">Admin</span>}
+              {u.name}{" "}
+              {u.role === "admin" && <span className="text-[10px] text-[var(--color-coral)] uppercase ml-1">Admin</span>}
+              {u.isBanned && <span className="text-[10px] text-white bg-[var(--color-coral)] px-1.5 py-0.5 rounded-full uppercase ml-1">Banned</span>}
             </p>
             <p className="text-xs text-[var(--color-ink-soft)]">{u.email} · {u.college} ({u.shift})</p>
           </div>
           <span className="flex items-center gap-1 text-xs text-[var(--color-sage-dark)]">
             <ShieldCheck size={12} /> {u.trustScore?.toFixed(1) ?? "5.0"}
           </span>
-          <span className="text-xs text-[var(--color-ink-soft)]">{u.completedDeals ?? 0} deals</span>
+          <button
+            onClick={() => onToggleRole(u)}
+            className="text-xs font-display uppercase tracking-wide px-2 py-1 rounded-md border border-[var(--color-cork)] hover:bg-[var(--color-paper-dark)]"
+            title={u.role === "admin" ? "Demote to student" : "Promote to admin"}
+          >
+            {u.role === "admin" ? "Demote" : "Promote"}
+          </button>
+          <button
+            onClick={() => onToggleBan(u._id)}
+            className={`p-2 rounded-md ${u.isBanned ? "text-[var(--color-sage-dark)] hover:bg-[var(--color-sage)]/10" : "text-[var(--color-coral)] hover:bg-[var(--color-coral)]/10"}`}
+            title={u.isBanned ? "Unban user" : "Ban user"}
+          >
+            {u.isBanned ? <ShieldOff size={16} /> : <Ban size={16} />}
+          </button>
         </div>
       ))}
     </div>
   );
 }
 
-function OrdersTab({ orders }) {
+function OrdersTab({ orders, onStatusChange }) {
   if (orders.length === 0) return <p className="text-sm text-[var(--color-ink-soft)]">No orders yet.</p>;
   return (
     <div className="space-y-3">
@@ -172,17 +246,104 @@ function OrdersTab({ orders }) {
               {o.buyer?.name} ({o.buyer?.email}) · {o._id.slice(-8).toUpperCase()}
             </p>
           </div>
-          <span
-            className={`text-xs font-display uppercase tracking-wide px-2 py-1 rounded-full ${
-              o.status === "cancelled" ? "bg-[var(--color-coral)]/15 text-[var(--color-coral)]" : "bg-[var(--color-sage)]/20 text-[var(--color-sage-dark)]"
-            }`}
-          >
-            {o.status}
-          </span>
           <span className="text-xs text-[var(--color-ink-soft)]">{o.paymentMethod === "razorpay" ? "Paid online" : "Cash"}</span>
           <p className="font-mono text-sm w-16 text-right">₹{o.total}</p>
+          <select
+            value={o.status}
+            onChange={(e) => onStatusChange(o._id, e.target.value)}
+            className="text-xs font-display uppercase tracking-wide px-2 py-1.5 rounded-md border border-[var(--color-cork)] bg-white"
+          >
+            {ORDER_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
         </div>
       ))}
+    </div>
+  );
+}
+
+function EditListingModal({ listing, onClose, onSave }) {
+  const [form, setForm] = useState({
+    title: listing.title,
+    description: listing.description,
+    category: listing.category,
+    college: listing.college,
+    shift: listing.shift,
+    price: listing.price,
+    image: listing.image || "",
+  });
+  const [saving, setSaving] = useState(false);
+
+  function update(field) {
+    return (e) => setForm({ ...form, [field]: e.target.value });
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSaving(true);
+    await onSave({ _id: listing._id, ...form, price: Number(form.price) });
+    setSaving(false);
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 px-4">
+      <div className="bg-[#FAF6EC] rounded-sm p-6 w-full max-w-md max-h-[85vh] overflow-y-auto">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="font-display text-xl text-[var(--color-ink)]">Edit listing</h2>
+          <button onClick={onClose} className="p-1 hover:bg-[var(--color-paper-dark)] rounded-md">
+            <X size={18} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <label className="text-xs font-display uppercase tracking-wide text-[var(--color-ink-soft)]">Title</label>
+            <input required value={form.title} onChange={update("title")}
+              className="w-full mt-1 px-3 py-2 rounded-md border border-[var(--color-cork)] bg-white text-sm" />
+          </div>
+          <div>
+            <label className="text-xs font-display uppercase tracking-wide text-[var(--color-ink-soft)]">Description</label>
+            <textarea required rows={2} value={form.description} onChange={update("description")}
+              className="w-full mt-1 px-3 py-2 rounded-md border border-[var(--color-cork)] bg-white text-sm" />
+          </div>
+          <div>
+            <label className="text-xs font-display uppercase tracking-wide text-[var(--color-ink-soft)]">Image URL (paste to replace)</label>
+            <input value={form.image} onChange={update("image")}
+              className="w-full mt-1 px-3 py-2 rounded-md border border-[var(--color-cork)] bg-white text-sm" />
+            {form.image && <img src={form.image} alt="Preview" className="mt-2 w-full max-h-40 object-cover rounded-md" />}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-display uppercase tracking-wide text-[var(--color-ink-soft)]">Category</label>
+              <select value={form.category} onChange={update("category")} className="w-full mt-1 px-3 py-2 rounded-md border border-[var(--color-cork)] bg-white text-sm">
+                {categories.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-display uppercase tracking-wide text-[var(--color-ink-soft)]">Price (₹)</label>
+              <input required type="number" min="0" value={form.price} onChange={update("price")}
+                className="w-full mt-1 px-3 py-2 rounded-md border border-[var(--color-cork)] bg-white text-sm" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-display uppercase tracking-wide text-[var(--color-ink-soft)]">College</label>
+              <select value={form.college} onChange={update("college")} className="w-full mt-1 px-3 py-2 rounded-md border border-[var(--color-cork)] bg-white text-sm">
+                {colleges.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-display uppercase tracking-wide text-[var(--color-ink-soft)]">Shift</label>
+              <select value={form.shift} onChange={update("shift")} className="w-full mt-1 px-3 py-2 rounded-md border border-[var(--color-cork)] bg-white text-sm">
+                {shifts.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" disabled={saving} className="w-full bg-[var(--color-mustard)] hover:bg-[var(--color-mustard-dark)] text-[var(--color-ink)] font-display uppercase tracking-wide py-2.5 rounded-md mt-2 disabled:opacity-60">
+            {saving ? "Saving..." : "Save changes"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
