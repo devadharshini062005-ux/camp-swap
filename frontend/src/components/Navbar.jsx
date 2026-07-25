@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { Menu, X, ShoppingCart, PlusCircle, MessageCircle, User, LogOut } from "lucide-react";
+import { Menu, X, ShoppingCart, PlusCircle, MessageCircle, User, LogOut, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 const navLinks = [
@@ -56,6 +56,14 @@ export default function Navbar() {
             <Link to="/profile" className="p-2 rounded-full hover:bg-[var(--color-paper-dark)] transition-colors" title="Profile">
               <User size={20} className="text-[var(--color-ink)]" />
             </Link>
+            {user?.role === "admin" && (
+              <Link
+                to="/admin"
+                className="hidden lg:inline-flex items-center gap-1.5 border border-[var(--color-coral)] text-[var(--color-coral)] font-display uppercase text-sm tracking-wide px-3 py-2 rounded-md hover:bg-[var(--color-coral)] hover:text-white transition-colors"
+              >
+                <ShieldCheck size={14} /> Admin
+              </Link>
+            )}
             {isAuthenticated ? (
               <button
                 onClick={() => {
@@ -94,7 +102,23 @@ export default function Navbar() {
             <NavLink to="/cart" className={linkClass} onClick={() => setOpen(false)}>Cart</NavLink>
             <NavLink to="/chat" className={linkClass} onClick={() => setOpen(false)}>Chat</NavLink>
             <NavLink to="/profile" className={linkClass} onClick={() => setOpen(false)}>Profile</NavLink>
-            <NavLink to="/login" className={linkClass} onClick={() => setOpen(false)}>Log In</NavLink>
+            {user?.role === "admin" && (
+              <NavLink to="/admin" className={linkClass} onClick={() => setOpen(false)}>Admin Dashboard</NavLink>
+            )}
+            {isAuthenticated ? (
+              <button
+                onClick={() => {
+                  logout();
+                  setOpen(false);
+                  navigate("/");
+                }}
+                className="text-left font-display uppercase tracking-wide text-sm px-3 py-2 text-[var(--color-ink)]"
+              >
+                Log Out
+              </button>
+            ) : (
+              <NavLink to="/login" className={linkClass} onClick={() => setOpen(false)}>Log In</NavLink>
+            )}
           </nav>
         </div>
       )}
